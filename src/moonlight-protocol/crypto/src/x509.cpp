@@ -2,6 +2,7 @@
 #include <cstdio>
 #include <cstring>
 #include <fstream>
+#include <openssl/asn1.h>
 #include <openssl/pem.h>
 #include <openssl/rsa.h>
 #include <openssl/x509.h>
@@ -53,14 +54,21 @@ x509_ptr generate_x509(pkey_ptr pkey) {
   /* Set the public key for our certificate. */
   X509_set_pubkey(x509, pkey.get());
 
-  /* We want to copy the subject name to the issuer name. */
-  X509_NAME *name = X509_get_subject_name(x509);
+  /* Build the subject separately instead of modifying the object returned by the accessor. */
+  // X509_get_subject_name() returns a const pointer with newer OpenSSL versions.
+  X509_NAME *name = X509_NAME_new();
+  if (!name) {
+    X509_free(x509);
+    throw std::runtime_error("Unable to create X509 subject name.");
+  }
 
   /* Set the country code and common name. */
   X509_NAME_add_entry_by_txt(name, "C", MBSTRING_ASC, (unsigned char *)"IT", -1, -1, 0);
   X509_NAME_add_entry_by_txt(name, "O", MBSTRING_ASC, (unsigned char *)"GamesOnWhales", -1, -1, 0);
   X509_NAME_add_entry_by_txt(name, "CN", MBSTRING_ASC, (unsigned char *)"localhost", -1, -1, 0);
+  X509_set_subject_name(x509, name);
   X509_set_issuer_name(x509, name);
+  X509_NAME_free(name);
 
   /* Actually sign the certificate with our key. */
   if (!X509_sign(x509, pkey.get(), EVP_sha256())) {
@@ -151,8 +159,18 @@ bool cert_exists(std::string_view pkey_filename, std::string_view cert_filename)
 std::string get_cert_signature(x509_ptr cert) {
   const ASN1_BIT_STRING *asn1 = nullptr;
   X509_get0_signature(&asn1, nullptr, cert.get());
+  if (!asn1) {
+    return {};
+  }
 
-  return {(const char *)asn1->data, (std::size_t)asn1->length};
+  // ASN1_BIT_STRING is opaque in newer OpenSSL versions. Use the public
+  // ASN.1 string accessors instead of reading its fields directly.
+  const int length = ASN1_STRING_length(asn1);
+  if (length <= 0) {
+    return {};
+  }
+  const auto *data = ASN1_STRING_get0_data(asn1);
+  return {reinterpret_cast<const char *>(data), static_cast<std::size_t>(length)};
 }
 
 std::string get_cert_pem(x509_ptr cert) {
