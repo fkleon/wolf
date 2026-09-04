@@ -61,7 +61,7 @@ FROM $BASE_IMAGE AS runner
 
 # Wolf runtime dependencies (gst + the plugin + freeworld RADV mesa already in the base)
 RUN dnf install -y \
-    ca-certificates openssl-libs libicu libevdev systemd-libs libcurl libdrm \
+    ca-certificates openssl-libs libatomic libicu libevdev systemd-libs libcurl libdrm \
     pciutils-libs libunwind \
     libwayland-server libinput libxkbcommon mesa-libgbm \
     libglvnd mesa-libGL mesa-libEGL mesa-libGLES xorg-x11-server-Xwayland hwdata \
