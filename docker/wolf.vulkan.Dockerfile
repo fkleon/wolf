@@ -6,9 +6,10 @@
 # carries patched GStreamer 1.28.4 (Vulkan video encode + the vulkanh264enc DPB-pool
 # patch) under /opt/gst AND the gst-wayland-display plugin installed there. So we only
 # compile Wolf on top — no gst build, no plugin clone. See that image's docker/vulkan.Dockerfile.
-ARG BASE_IMAGE=ghcr.io/games-on-whales/gst-wayland-display:vulkan
+ARG BASE_BUILD_IMAGE=ghcr.io/games-on-whales/gst-wayland-display:vulkan
+ARG BASE_APP_IMAGE=ghcr.io/games-on-whales/base-app:fedora
 ########################################################
-FROM $BASE_IMAGE AS wolf-builder
+FROM $BASE_BUILD_IMAGE AS wolf-builder
 
 # Wolf's own build dependencies. The gst toolchain (gcc, cmake, ninja, clang, the
 # gst -devel headers in /opt/gst) already comes from the base image; here we add the
@@ -57,15 +58,21 @@ RUN --mount=type=cache,target=/cache/ccache \
     cp $CMAKE_BUILD_DIR/src/fake-udev/fake-udev /wolf/fake-udev
 
 ########################################################
-FROM $BASE_IMAGE AS runner
+FROM $BASE_APP_IMAGE AS runner
 
-# Wolf runtime dependencies (gst + the plugin + freeworld RADV mesa already in the base)
+# Wolf runtime dependencies (gst + the plugin + RADV mesa already in the base)
 RUN dnf install -y \
     ca-certificates openssl-libs libatomic libicu libevdev systemd-libs libcurl libdrm \
     pciutils-libs libunwind \
     libwayland-server libinput libxkbcommon mesa-libgbm \
     libglvnd mesa-libGL mesa-libEGL mesa-libGLES xorg-x11-server-Xwayland hwdata \
     && dnf clean all
+
+# freeworld mesa for Vulkan video encode
+RUN dnf install -y \
+      "https://mirrors.rpmfusion.org/free/fedora/rpmfusion-free-release-$(rpm -E %fedora).noarch.rpm" && \
+    dnf install -y --allowerasing --skip-unavailable mesa-vulkan-drivers-freeworld.x86_64 && \
+    dnf clean all
 
 # Embedded PulseAudio (supervised by supervisord, see startup.sh + supervisord.conf):
 # Wolf runs its own PA server so audio is up as soon as Wolf boots, no external
@@ -76,6 +83,15 @@ RUN dnf install -y --allowerasing \
     && dnf clean all
 
 COPY docker/supervisord.conf /etc/supervisord.conf
+
+# Copy Gstreamer base and plugin from the base image
+# (already built with Vulkan video encode + gst-wayland-display)
+COPY --from=wolf-builder /opt/gst /opt/gst
+
+ENV PKG_CONFIG_PATH=/opt/gst/lib64/pkgconfig \
+    LD_LIBRARY_PATH=/opt/gst/lib64 \
+    GST_PLUGIN_PATH=/opt/gst/lib64/gstreamer-1.0 \
+    PATH=/opt/gst/bin:/usr/local/bin:/usr/bin:/bin
 
 # The plugin + gst live under /opt/gst in the base image (GST_PLUGIN_PATH and
 # LD_LIBRARY_PATH are already exported there); register /opt/gst/lib64 with the
