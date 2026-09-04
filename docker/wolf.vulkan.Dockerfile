@@ -16,6 +16,7 @@ FROM $BASE_IMAGE AS wolf-builder
 RUN dnf install -y \
     ccache \
     boost-devel \
+    boost-static \
     libevdev-devel \
     pulseaudio-libs-devel \
     libcurl-devel \
