@@ -14,7 +14,6 @@ RUN dnf install -y \
     gcc-c++ \
     glibc-static \
     libstdc++-static \
-    boost-devel boost-static \
     wayland-devel libinput-devel libxkbcommon-devel mesa-libgbm-devel \
     libcurl-devel \
     openssl-devel \
@@ -59,6 +58,7 @@ RUN --mount=type=cache,target=/cache/ccache \
     -DCMAKE_CXX_STANDARD=20 \
     -DCMAKE_CXX_EXTENSIONS=OFF \
     -DCMAKE_CXX_FLAGS="-Wno-missing-template-arg-list-after-template-kw" \
+    -DCMAKE_DISABLE_FIND_PACKAGE_Boost=TRUE \
     -DBUILD_SHARED_LIBS=OFF \
     -DBoost_USE_STATIC_LIBS=ON \
     -DBUILD_FAKE_UDEV_CLI=ON \

@@ -1,0 +1,63 @@
+diff --git a/libs/log/src/core.cpp b/libs/log/src/core.cpp
+--- a/libs/log/src/core.cpp
++++ b/libs/log/src/core.cpp
+@@ -22,2 +22,6 @@
+ #include <random>
++#if defined(__linux__)
++#include <cerrno>
++#include <sys/random.h>
++#endif
+ #include <algorithm>
+@@ -251,22 +255,44 @@
+         static uint64_t get_random_seed()
+         {
++#if defined(__linux__)
++            uint64_t random_seed = 0u;
++            std::size_t offset = 0u;
++            while (offset < sizeof(random_seed))
++            {
++                const ssize_t bytes = ::getrandom(
++                    reinterpret_cast< char* >(&random_seed) + offset,
++                    sizeof(random_seed) - offset,
++                    GRND_NONBLOCK);
++                if (bytes > 0)
++                {
++                    offset += static_cast< std::size_t >(bytes);
++                    continue;
++                }
++                if (bytes < 0 && errno == EINTR)
++                    continue;
++                break;
++            }
++            if (offset == sizeof(random_seed) && random_seed != 0u)
++                return random_seed;
++#else
+             try
+             {
+                 std::random_device rng;
+                 std::uniform_int_distribution< uint64_t > distrib(1u);
+                 return distrib(rng);
+             }
+             catch (...)
+             {
+-                uint64_t seed;
+-                do
+-                {
+-                    seed = static_cast< uint64_t >(std::chrono::system_clock::now().time_since_epoch().count());
++            }
++#endif
++            uint64_t seed;
++            do
++            {
++                seed = static_cast< uint64_t >(std::chrono::system_clock::now().time_since_epoch().count());
+ #if !defined(BOOST_LOG_NO_THREADS)
+-                    seed += static_cast< uint64_t >(log::aux::this_thread::get_id().native_id()) * UINT64_C(0x2545F4914F6CDD1D);
++                seed += static_cast< uint64_t >(log::aux::this_thread::get_id().native_id()) * UINT64_C(0x2545F4914F6CDD1D);
+ #endif
+-                }
+-                while (seed == 0u);
+-                return seed;
+             }
++            while (seed == 0u);
++            return seed;
+         }
